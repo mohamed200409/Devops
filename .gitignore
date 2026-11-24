@@ -1,0 +1,28 @@
+# Maven / Java
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+HELP.md
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.sts4-cache/
+
+# Angular / Node
+node_modules/
+frontend/dist/
+frontend/.angular/
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
