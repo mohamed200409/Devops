@@ -88,7 +88,10 @@ sudo docker build --network host -t jenkins-webhook-relay:5.0.0 infra/webhook-re
 sudo docker run -d --name jenkins-webhook-relay --restart unless-stopped \
   --network host --read-only --cap-drop ALL --security-opt no-new-privileges \
   jenkins-webhook-relay:5.0.0 \
-  --url "$SMEE_CHANNEL_URL" --target http://127.0.0.1:8080/github-webhook/
+  --url "$SMEE_CHANNEL_URL" --target 'http://127.0.0.1:8080/github-webhook/?relay=smee'
 ```
+
+Le paramètre `relay=smee` conserve le slash final requis par Jenkins :
+Smee 5.0.0 retire sinon ce slash, ce qui provoque une redirection HTTP.
 
 Référence : https://docs.github.com/en/webhooks/using-webhooks/handling-webhook-deliveries
