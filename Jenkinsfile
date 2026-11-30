@@ -1,60 +1,67 @@
 pipeline {
     agent any
-
-    tools {
-        jdk 'JAVA_HOME'
-        maven 'M2_HOME'
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '15'))
     }
-
+    environment {
+        DOCKER_IMAGE = 'mohamedlaidmansour/gestion-projets-backend'
+        DOCKER_CONFIG = "${WORKSPACE}/.docker-ci"
+    }
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
-            }
-        }
-
-        stage('Maven Clean') {
-            steps {
-                dir('backend') {
-                    sh 'mvn -B clean'
+                script {
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()}"
                 }
             }
         }
-
-        stage('Maven Package') {
+        stage('Build') {
             steps {
-                dir('backend') {
-                    sh 'mvn -B -DskipTests package'
-                }
+                dir('backend') { sh 'mvn -B -ntp clean package -DskipTests' }
             }
         }
-
-        stage('Maven Test') {
+        stage('Tests') {
             steps {
-                dir('backend') {
-                    sh 'mvn -B test'
-                }
+                dir('backend') { sh 'mvn -B -ntp test' }
             }
             post {
-                always {
-                    junit allowEmptyResults: true, testResults: 'backend/target/surefire-reports/*.xml'
-                }
+                always { junit testResults: 'backend/target/surefire-reports/*.xml' }
             }
         }
-
-        stage('Deliver') {
+        stage('Docker Build') {
             steps {
-                echo 'Deliver simulé : livraison du fichier backend/target/backend-1.0.0.jar'
+                sh 'docker build --label org.opencontainers.image.revision=$(git rev-parse HEAD) -t "$DOCKER_IMAGE:$IMAGE_TAG" -t "$DOCKER_IMAGE:latest" .'
+                archiveArtifacts artifacts: 'backend/target/backend-1.0.0.jar', fingerprint: true
+            }
+        }
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'a7d19b20-13d0-40cc-b490-0fc43610b38b', usernameVariable: 'DOCKERHUB_USERNAME', passwordVariable: 'DOCKERHUB_PASSWORD')]) {
+                    sh '''
+                        set +x
+                        mkdir -p "$DOCKER_CONFIG"
+                        chmod 700 "$DOCKER_CONFIG"
+                        printf '%s' "$DOCKERHUB_PASSWORD" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+                        docker push "$DOCKER_IMAGE:$IMAGE_TAG"
+                        docker push "$DOCKER_IMAGE:latest"
+                    '''
+                }
             }
         }
     }
-
     post {
-        success {
-            echo 'Pipeline terminé avec succès.'
+        always {
+            sh '''
+                if [ -d "$DOCKER_CONFIG" ]; then
+                    docker logout || true
+                    rm -rf -- "$DOCKER_CONFIG"
+                fi
+            '''
         }
-        failure {
-            echo 'Le pipeline a échoué : consultez la Console Output.'
-        }
+        success { echo "Image publiee : ${env.DOCKER_IMAGE}:${env.IMAGE_TAG}" }
     }
 }
