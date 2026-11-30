@@ -51,10 +51,44 @@ docker run --rm -p 8081:8080 \
 Remplacer les valeurs MySQL par celles de l'environnement. Dans un conteneur,
 `localhost` désigne le conteneur lui-même. Le port hôte 8081 évite le conflit avec Jenkins.
 
-## Webhook facultatif
+## Webhook GitHub
 
-Le webhook n'est pas nécessaire pour les cinq étapes obligatoires. Il n'est pas
-configuré ici : l'adresse privée `192.168.33.10` n'est pas joignable depuis GitHub.
-Un webhook nécessite une URL Jenkins accessible à GitHub, terminée par
-`/github-webhook/`, ainsi que l'option **GitHub hook trigger for GITScm polling**.
-Le pipeline peut déjà être déclenché manuellement depuis Jenkins.
+Le déclencheur `githubPush()` est versionné dans le Jenkinsfile. Il correspond
+à **GitHub hook trigger for GITScm polling** dans la configuration Jenkins.
+
+GitHub ne peut pas joindre directement l'adresse privée de la VM. Un relais
+Smee transmet les événements `push` du dépôt à
+`http://127.0.0.1:8080/github-webhook/` depuis un conteneur dans la VM.
+Seuls les événements sont relayés ; l'interface d'administration de Jenkins
+n'est pas exposée sur Internet. Les métadonnées des pushes passent par Smee.
+Cette configuration sert au TP et à la démonstration locale.
+
+Le conteneur `jenkins-webhook-relay` redémarre automatiquement avec Docker,
+sauf s'il a été arrêté manuellement. La VM et sa connexion Internet doivent
+rester actives pour recevoir les événements. Le canal est enregistré dans les
+paramètres du webhook GitHub et du conteneur, sans être publié dans ce dépôt.
+
+Dans la VM, pour vérifier le relais :
+
+```sh
+sudo docker ps --filter name=jenkins-webhook-relay
+sudo docker logs --tail 20 jenkins-webhook-relay
+```
+
+Pour tester : modifier un fichier et pousser un commit sur `master`, puis
+ouvrir le pipeline Jenkins. Le nouveau build doit indiquer
+**Started by GitHub push**. Les livraisons sont consultables dans GitHub,
+**Settings > Webhooks**, et le **GitHub Hook Log** du job montre la réception.
+
+Les sources du relais sont dans `infra/webhook-relay/`. Pour le recréer dans
+un autre environnement local, utiliser l'URL du canal configuré dans GitHub :
+
+```sh
+sudo docker build --network host -t jenkins-webhook-relay:5.0.0 infra/webhook-relay
+sudo docker run -d --name jenkins-webhook-relay --restart unless-stopped \
+  --network host --read-only --cap-drop ALL --security-opt no-new-privileges \
+  jenkins-webhook-relay:5.0.0 \
+  --url "$SMEE_CHANNEL_URL" --target http://127.0.0.1:8080/github-webhook/
+```
+
+Référence : https://docs.github.com/en/webhooks/using-webhooks/handling-webhook-deliveries
