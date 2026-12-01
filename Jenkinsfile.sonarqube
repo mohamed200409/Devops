@@ -1,0 +1,54 @@
+pipeline {
+    agent any
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '15'))
+    }
+    stages {
+        stage('GIT') {
+            steps { checkout scm }
+        }
+        stage('Build') {
+            steps { dir('backend') { sh 'mvn -B -ntp clean compile' } }
+        }
+        stage('Tests') {
+            steps { dir('backend') { sh 'mvn -B -ntp test' } }
+            post {
+                always { junit testResults: 'backend/target/surefire-reports/*.xml' }
+                success { archiveArtifacts artifacts: 'backend/target/site/jacoco/**' }
+            }
+        }
+        stage('SonarQube') {
+            steps {
+                withSonarQubeEnv('SonarQube') {
+                    dir('backend') {
+                        sh '''set +x
+                            export SONAR_TOKEN="$SONAR_AUTH_TOKEN"
+                            mvn -B -ntp org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar
+                        '''
+                    }
+                }
+            }
+        }
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    // SonarQube refuses private-address webhooks. Wait for the
+                    // background task before the plugin's direct gate check.
+                    withSonarQubeEnv('SonarQube') {
+                        sh 'python3 .ci/wait_sonar_task.py backend/target/sonar/report-task.txt'
+                    }
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+        stage('Package') {
+            steps {
+                dir('backend') { sh 'mvn -B -ntp package -DskipTests' }
+                archiveArtifacts artifacts: 'backend/target/backend-1.0.0.jar', fingerprint: true
+            }
+        }
+    }
+}
