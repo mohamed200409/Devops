@@ -1,6 +1,7 @@
 package tn.esprit.backend.controller;
 
 import lombok.AllArgsConstructor;
+import tn.esprit.backend.dto.ProjetDetailleRequest;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.backend.entity.ProjetDetaille;
 import tn.esprit.backend.service.IProjetDetailleService;
@@ -10,18 +11,21 @@ import java.util.List;
 @RestController
 @RequestMapping("/projet-detaille")
 @AllArgsConstructor
-@CrossOrigin("*")
+@CrossOrigin(origins = "http://localhost:4200")
 public class ProjetDetailleController {
 
     IProjetDetailleService projetDetailleService;
 
     @PostMapping("/add")
-    public ProjetDetaille addProjetDetaille(@RequestBody ProjetDetaille projetDetaille) {
+    public ProjetDetaille addProjetDetaille(@RequestBody ProjetDetailleRequest request) {
+        ProjetDetaille projetDetaille = request.toEntity();
+        projetDetaille.setId(null); // A create request cannot overwrite an existing row.
         return projetDetailleService.addProjetDetaille(projetDetaille);
     }
 
     @PutMapping("/update")
-    public ProjetDetaille updateProjetDetaille(@RequestBody ProjetDetaille projetDetaille) {
+    public ProjetDetaille updateProjetDetaille(@RequestBody ProjetDetailleRequest request) {
+        ProjetDetaille projetDetaille = request.toEntity();
         return projetDetailleService.updateProjetDetaille(projetDetaille);
     }
 
